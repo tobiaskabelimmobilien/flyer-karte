@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Flyer-Karte Hamburg</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'DM Sans',sans-serif;overflow:hidden;background:#f8f7f4}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#header{background:#fff;border-bottom:1px solid #e2e0da;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap}
+#header-title{font-family:'DM Mono',monospace;font-size:13px;font-weight:500;letter-spacing:.04em;flex:1}
+#header-title span{color:#16a34a}
+#count-pill{font-size:12px;font-weight:500;padding:3px 10px;border-radius:20px;display:none;background:#f3f4f6;color:#374151}
+.hbtn{background:#fff;border:1px solid #e2e0da;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:500;color:#6b6b67;cursor:pointer;white-space:nowrap}
+.hbtn:hover{background:#f8f7f4;color:#1a1a18}
+.hbtn.danger:hover{border-color:#fca5a5;color:#dc2626;background:#fef2f2}
+#statusbar{background:#fff;border-bottom:1px solid #e2e0da;padding:6px 16px;font-size:12px;color:#6b6b67;font-family:'DM Mono',monospace;flex-shrink:0;min-height:28px;display:flex;align-items:center;gap:8px}
+#sdot{width:6px;height:6px;border-radius:50%;background:#9ca3af;flex-shrink:0;transition:background .3s}
+#sdot.g{background:#22c55e}
+#sdot.l{background:#f59e0b;animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+#map{flex:1;width:100%}
+
+/* FLYER AUSWAHL MODAL */
+#modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:3000;display:none;align-items:center;justify-content:center}
+#modal-overlay.open{display:flex}
+#modal{background:#fff;border-radius:14px;padding:20px;width:320px;max-width:90vw;box-shadow:0 8px 40px rgba(0,0,0,.2)}
+#modal h3{font-size:14px;font-weight:600;margin-bottom:6px;color:#1a1a18}
+#modal .street-label{font-size:12px;color:#6b6b67;margin-bottom:16px;font-family:'DM Mono',monospace}
+.flyer-btn{width:100%;padding:12px 16px;border-radius:10px;border:2px solid transparent;margin-bottom:8px;font-size:13px;font-weight:600;cursor:pointer;text-align:left;display:flex;align-items:center;gap:10px;transition:all .15s}
+.flyer-btn:last-child{margin-bottom:0}
+.flyer-btn .dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.flyer-btn.yellow{background:#fefce8;border-color:#eab308;color:#713f12}
+.flyer-btn.yellow:hover{background:#fef08a}
+.flyer-btn.orange{background:#fff7ed;border-color:#f97316;color:#7c2d12}
+.flyer-btn.orange:hover{background:#fed7aa}
+.flyer-btn.blue{background:#eff6ff;border-color:#3b82f6;color:#1e3a8a}
+.flyer-btn.blue:hover{background:#bfdbfe}
+.flyer-btn.red{background:#fef2f2;border-color:#ef4444;color:#7f1d1d}
+.flyer-btn.red:hover{background:#fecaca}
+#modal-cancel{width:100%;padding:10px;border-radius:8px;border:1px solid #e2e0da;background:#f8f7f4;font-size:12px;color:#6b6b67;cursor:pointer;margin-top:10px}
+#modal-cancel:hover{background:#e2e0da}
+
+/* SIDEBAR */
+#sidebar{position:fixed;top:0;right:0;width:320px;height:100vh;background:#fff;border-left:1px solid #e2e0da;transform:translateX(100%);transition:transform .25s ease;z-index:2000;display:flex;flex-direction:column}
+#sidebar.open{transform:translateX(0)}
+#sidebar-header{padding:16px;border-bottom:1px solid #e2e0da;display:flex;align-items:center;justify-content:space-between}
+#sidebar-title{font-size:13px;font-weight:600;font-family:'DM Mono',monospace}
+#close-sb{background:none;border:none;cursor:pointer;font-size:22px;color:#6b6b67;line-height:1}
+
+/* LEGENDE */
+#legend{padding:12px 16px;border-bottom:1px solid #e2e0da;display:flex;flex-direction:column;gap:6px}
+.leg-item{display:flex;align-items:center;gap:8px;font-size:11px;color:#6b6b67}
+.leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+#street-list{flex:1;overflow-y:auto;padding:8px 0}
+.sitem{padding:10px 16px;border-bottom:1px solid #f3f4f6;display:flex;align-items:flex-start;gap:10px;cursor:pointer;transition:background .1s}
+.sitem:hover{background:#f8f7f4}
+.sitem-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.sitem-road{font-size:13px;font-weight:500;color:#1a1a18}
+.sitem-meta{font-size:11px;color:#6b6b67;font-family:'DM Mono',monospace;margin-top:2px}
+.sitem-type{font-size:11px;font-weight:600;margin-top:3px}
+.sitem-del{margin-left:auto;background:none;border:none;color:#9ca3af;cursor:pointer;font-size:16px;line-height:1;padding:0 4px;flex-shrink:0}
+.sitem-del:hover{color:#dc2626}
+#empty-state{padding:32px 16px;text-align:center;font-size:13px;color:#9ca3af;font-family:'DM Mono',monospace;line-height:1.8}
+
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%) translateY(80px);background:#1a1a18;color:#fff;font-size:12px;font-family:'DM Mono',monospace;padding:8px 18px;border-radius:20px;transition:transform .3s ease;z-index:4000;pointer-events:none}
+#toast.show{transform:translateX(-50%) translateY(0)}
+.leaflet-popup-content-wrapper{border-radius:10px!important;box-shadow:0 4px 20px rgba(0,0,0,.12)!important;font-family:'DM Sans',sans-serif!important}
+.leaflet-popup-content{font-size:13px!important;margin:10px 14px!important}
+@media(max-width:600px){#sidebar{width:100%}.hbtn span{display:none}.hbtn{padding:6px 10px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div id="header-title">FLYER<span>·</span>KARTE HH</div>
+    <div id="count-pill"></div>
+    <button class="hbtn" onclick="toggleSidebar()">☰ <span>Liste</span></button>
+    <button class="hbtn danger" onclick="clearAll()">✕ <span>Löschen</span></button>
+  </div>
+  <div id="statusbar">
+    <div id="sdot" class="l"></div>
+    <span id="statusmsg">Karte wird geladen…</span>
+  </div>
+  <div id="map"></div>
+</div>
+
+<!-- FLYER AUSWAHL -->
+<div id="modal-overlay">
+  <div id="modal">
+    <h3>Welcher Flyer wurde verteilt?</h3>
+    <div class="street-label" id="modal-street"></div>
+    <button class="flyer-btn yellow" onclick="selectFlyer('wir-kaufen')">
+      <span class="dot" style="background:#eab308"></span>Wir kaufen Ihr Haus
+    </button>
+    <button class="flyer-btn orange" onclick="selectFlyer('handwerker')">
+      <span class="dot" style="background:#f97316"></span>Handwerker sucht Haus
+    </button>
+    <button class="flyer-btn blue" onclick="selectFlyer('brief')">
+      <span class="dot" style="background:#3b82f6"></span>Brief
+    </button>
+    <button class="flyer-btn red" onclick="selectFlyer('mfh')">
+      <span class="dot" style="background:#ef4444"></span>Mehrfamilienhaus-Flyer
+    </button>
+    <button id="modal-cancel" onclick="closeModal()">Abbrechen</button>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div id="sidebar-header">
+    <span id="sidebar-title">Verteilte Straßen</span>
+    <button id="close-sb" onclick="toggleSidebar()">×</button>
+  </div>
+  <div id="legend">
+    <div class="leg-item"><div class="leg-dot" style="background:#eab308"></div>Wir kaufen Ihr Haus</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#f97316"></div>Handwerker sucht Haus</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#3b82f6"></div>Brief</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#ef4444"></div>Mehrfamilienhaus-Flyer</div>
+  </div>
+  <div id="street-list"><div id="empty-state">Noch keine Straßen markiert.</div></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const FLYER_TYPES={
+  'wir-kaufen':{label:'Wir kaufen Ihr Haus',color:'#eab308',light:'#fef08a'},
+  'handwerker':{label:'Handwerker sucht Haus',color:'#f97316',light:'#fed7aa'},
+  'brief':{label:'Brief',color:'#3b82f6',light:'#bfdbfe'},
+  'mfh':{label:'Mehrfamilienhaus-Flyer',color:'#ef4444',light:'#fecaca'}
+};
+
+let map, streets={}, clickTimer=null, sidebarOpen=false;
+let pendingClick=null;
+const SK='flyer_hh_v7';
+
+function initMap(){
+  map=L.map('map',{center:[53.5753,10.0153],zoom:12,zoomControl:true,doubleClickZoom:false});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(map);
+  L.circle([53.5753,10.0153],{radius:30000,color:'#2563eb',weight:1.5,fillColor:'#2563eb',fillOpacity:.04,dashArray:'5,8',interactive:false}).addTo(map);
+  map.on('click',e=>{clearTimeout(clickTimer);clickTimer=setTimeout(()=>handleClick(e),260)});
+  map.on('dblclick',()=>{clearTimeout(clickTimer);map.zoomIn()});
+  loadLocal();
+  st('Straße anklicken zum Markieren','g');
+}
+
+async function handleClick(e){
+  const{lat,lng}=e.latlng;
+  st('Straße wird erkannt…','l');
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=17&addressdetails=1`,{headers:{'Accept-Language':'de'}});
+    const d=await r.json();
+    const road=d.address?.road||d.address?.pedestrian||d.address?.path||d.address?.footway;
+    const district=d.address?.suburb||d.address?.city_district||'';
+    if(!road){st('Keine Straße — näher ranzoomen','');return}
+    const key=road+'||'+district;
+
+    // Bereits markiert → entfernen
+    if(streets[key]){
+      streets[key].layers.forEach(l=>map.removeLayer(l));
+      delete streets[key];
+      st('Entfernt: '+road,'g');
+      upd();saveLocal();return;
+    }
+
+    // Flyer-Auswahl anzeigen
+    pendingClick={lat,lng,road,district,key};
+    document.getElementById('modal-street').textContent=road+(district?' · '+district:'');
+    document.getElementById('modal-overlay').classList.add('open');
+    st('Flyer-Typ auswählen…','l');
+
+  }catch(err){st('Fehler: '+err.message,'');console.error(err)}
+}
+
+async function selectFlyer(type){
+  closeModal();
+  if(!pendingClick)return;
+  const{lat,lng,road,district,key}=pendingClick;
+  pendingClick=null;
+  const ft=FLYER_TYPES[type];
+  st('Straße wird geladen…','l');
+  try{
+    const esc=road.replace(/"/g,'\\"');
+    const q=`[out:json][timeout:15];way["name"="${esc}"](around:1500,${lat},${lng});out geom;`;
+    const or=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});
+    const od=await or.json();
+    const ways=od.elements||[];
+    const ts=new Date();
+    const tsStr=ts.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+ts.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    const popup=`<b>${road}</b>${district?`<br><small style="color:#666">${district}</small>`:''}<br><span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;background:${ft.light};color:#1a1a18;font-size:11px;font-weight:600">${ft.label}</span><br><small style="color:#9ca3af">${tsStr}</small>`;
+    const layers=[];
+    const geo=[];
+    ways.forEach(w=>{
+      if(!w.geometry||w.geometry.length<2)return;
+      const c=w.geometry.map(p=>[p.lat,p.lon]);
+      geo.push(c);
+      layers.push(L.polyline(c,{color:ft.color,weight:6,opacity:.9,lineJoin:'round',lineCap:'round'}).addTo(map).bindPopup(popup));
+    });
+    if(layers.length===0){
+      layers.push(L.circleMarker([lat,lng],{radius:10,color:ft.color,weight:2,fillColor:ft.color,fillOpacity:.7}).addTo(map).bindPopup(popup));
+    }
+    streets[key]={road,district,lat,lng,key,type,geo,ts:ts.toISOString(),tsStr,layers};
+    st('Markiert: '+road+' — '+ft.label,'g');
+    upd();saveLocal();
+    toast('✓ '+road);
+  }catch(err){st('Fehler: '+err.message,'');console.error(err)}
+}
+
+function closeModal(){
+  document.getElementById('modal-overlay').classList.remove('open');
+  if(pendingClick) st('Straße anklicken zum Markieren','g');
+  pendingClick=null;
+}
+
+function restoreLayers(s){
+  const ft=FLYER_TYPES[s.type]||FLYER_TYPES['wir-kaufen'];
+  const ts=s.tsStr||'';
+  const popup=`<b>${s.road}</b>${s.district?`<br><small style="color:#666">${s.district}</small>`:''}<br><span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;background:${ft.light};color:#1a1a18;font-size:11px;font-weight:600">${ft.label}</span><br><small style="color:#9ca3af">${ts}</small>`;
+  const layers=[];
+  (s.geo||[]).forEach(c=>{
+    if(c.length<2)return;
+    layers.push(L.polyline(c,{color:ft.color,weight:6,opacity:.9,lineJoin:'round',lineCap:'round'}).addTo(map).bindPopup(popup));
+  });
+  if(layers.length===0){
+    layers.push(L.circleMarker([s.lat,s.lng],{radius:10,color:ft.color,weight:2,fillColor:ft.color,fillOpacity:.7}).addTo(map));
+  }
+  return layers;
+}
+
+function saveLocal(){
+  try{
+    localStorage.setItem(SK,JSON.stringify({v:7,s:Object.values(streets).map(({road,district,lat,lng,key,type,geo,ts,tsStr})=>({road,district,lat,lng,key,type,geo,ts,tsStr}))}));
+  }catch(e){}
+}
+
+function loadLocal(){
+  try{
+    const r=JSON.parse(localStorage.getItem(SK)||'{}');
+    (r.s||[]).forEach(s=>{streets[s.key]={...s,layers:restoreLayers(s)};});
+    upd();
+    const n=Object.keys(streets).length;
+    if(n>0)st(n+' Straße'+(n===1?'':'n')+' geladen','g');
+  }catch(e){}
+}
+
+function st(msg,state){
+  document.getElementById('statusmsg').textContent=msg;
+  const d=document.getElementById('sdot');
+  d.className=state==='g'?'g':state==='l'?'l':'';
+}
+
+function upd(){
+  const n=Object.keys(streets).length;
+  const pill=document.getElementById('count-pill');
+  pill.textContent=n+' Straße'+(n===1?'':'n');
+  pill.style.display=n>0?'block':'none';
+  renderList();
+}
+
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),2000);
+}
+
+function toggleSidebar(){
+  sidebarOpen=!sidebarOpen;
+  document.getElementById('sidebar').classList.toggle('open',sidebarOpen);
+}
+
+function renderList(){
+  const list=document.getElementById('street-list');
+  const arr=Object.values(streets).sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+  if(arr.length===0){list.innerHTML='<div id="empty-state">Noch keine Straßen markiert.</div>';return}
+  list.innerHTML=arr.map(s=>{
+    const ft=FLYER_TYPES[s.type]||FLYER_TYPES['wir-kaufen'];
+    const k=encodeURIComponent(s.key);
+    return`<div class="sitem" onclick="flyTo('${k}')">
+      <div class="sitem-dot" style="background:${ft.color}"></div>
+      <div style="flex:1;min-width:0">
+        <div class="sitem-road">${s.road}</div>
+        <div class="sitem-meta">${s.district||''}${s.district?' · ':''}${s.tsStr||''}</div>
+        <div class="sitem-type" style="color:${ft.color}">${ft.label}</div>
+      </div>
+      <button class="sitem-del" onclick="event.stopPropagation();delStreet('${k}')">×</button>
+    </div>`;
+  }).join('');
+}
+
+function flyTo(k){
+  const s=streets[decodeURIComponent(k)];
+  if(!s)return;
+  try{const g=L.featureGroup(s.layers);map.fitBounds(g.getBounds(),{padding:[50,50],maxZoom:17});}
+  catch(e){map.flyTo([s.lat,s.lng],16);}
+  if(window.innerWidth<600)toggleSidebar();
+}
+
+function delStreet(k){
+  const key=decodeURIComponent(k);
+  if(!streets[key])return;
+  streets[key].layers.forEach(l=>map.removeLayer(l));
+  delete streets[key];
+  upd();saveLocal();st('Entfernt','g');
+}
+
+function clearAll(){
+  if(!confirm('Alle Markierungen wirklich löschen?'))return;
+  Object.values(streets).forEach(v=>v.layers.forEach(l=>map.removeLayer(l)));
+  streets={};upd();saveLocal();st('Alles gelöscht','g');
+}
+
+window.selectFlyer=selectFlyer;window.closeModal=closeModal;
+window.toggleSidebar=toggleSidebar;window.flyTo=flyTo;
+window.delStreet=delStreet;window.clearAll=clearAll;
+window.addEventListener('load',initMap);
+</script>
+</body>
+</html>
